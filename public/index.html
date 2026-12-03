@@ -106,14 +106,6 @@
           <button class="btn" data-agua="500">+500 ml</button>
           <button class="btn fantasma" data-agua="-250">Desfazer 250 ml</button>
         </div>
-        <form id="formAguaLivre" class="agua-livre">
-          <label>Quantidade personalizada (ml)
-            <div class="linha-acao">
-              <input id="aguaMlLivre" type="number" min="1" max="5000" step="1" placeholder="Ex.: 350">
-              <button type="submit" class="btn">Adicionar ml</button>
-            </div>
-          </label>
-        </form>
       </article>
 
       <article class="painel">
@@ -158,32 +150,6 @@
   <section id="nutricao" class="tela" hidden>
     <h1>Nutrição</h1>
     <p class="resumo-saldo" id="saldoNutri"></p>
-
-    <article class="painel bloco">
-      <h2>Registrar refeição consumida</h2>
-      <form id="formRefeicaoLivre">
-        <div class="duas">
-          <label>Refeição / Momento
-            <select id="refBloco">
-              <option value="Café da manhã">Café da manhã</option>
-              <option value="Almoço">Almoço</option>
-              <option value="Lanches">Lanches</option>
-              <option value="Jantar">Jantar</option>
-              <option value="Refeição livre" selected>Refeição livre</option>
-            </select>
-          </label>
-          <label>Calorias consumidas (kcal)
-            <input id="refKcal" type="number" min="1" max="10000" step="1" placeholder="Ex.: 420" required>
-          </label>
-        </div>
-        <label>O que você consumiu (alimentos, porções ou descrição)
-          <input id="refDesc" maxlength="160" placeholder="Ex.: 150g frango grelhado, 100g arroz e salada" required>
-        </label>
-        <button class="grande-btn" type="submit">Adicionar refeição ao dia</button>
-      </form>
-      <div id="listaRefeicoesExtras" class="extras-lista"></div>
-    </article>
-
     <div id="listaNutri"></div>
   </section>
 
