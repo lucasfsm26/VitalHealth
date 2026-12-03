@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitalSync</title>
+<link rel="icon" href="assets/icone.jpeg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topo">
+  <img src="assets/icone.jpeg" class="icone" alt="">
+  <div><strong>VitalSync</strong><small>Uma interface, um objetivo: a sua saúde.</small></div>
+  <span class="selo" id="seloTipo" hidden></span>
+  <a href="#perfil" id="btnPerfil" class="link" hidden>Editar perfil</a>
+  <a href="#" id="btnSair" class="link" hidden>Sair</a>
+</header>
+
+<main>
+  <!-- TELA 0: Entrar / Criar conta -->
+  <section id="entrar" class="tela" hidden>
+    <div class="painel boas-vindas">
+      <img src="assets/logo.jpeg" alt="Logo VitalSync" class="logo">
+      <h1>Acesse sua conta</h1>
+      <form id="formEntrar">
+        <label>E-mail <input id="aEmail" type="email" required autocomplete="email"></label>
+        <label>Senha (mínimo 6 caracteres) <input id="aSenha" type="password" required minlength="6" autocomplete="current-password"></label>
+        <label>Tipo de conta (usado ao criar conta)
+          <select id="aTipo"><option value="comum">Usuário comum</option><option value="treinador">Treinador</option></select>
+        </label>
+        <label id="lblNome" hidden>Seu nome (treinador) <input id="aNome" maxlength="40" autocomplete="name"></label>
+        <p class="erro" id="aErro" role="alert"></p>
+        <button class="grande-btn" type="submit">Entrar</button>
+        <button class="btn fantasma blocoBtn" type="button" id="btnCriar">Criar conta</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- TELA 1: Perfil inicial -->
+  <section id="perfil" class="tela" hidden>
+    <div class="painel boas-vindas">
+      <img src="assets/logo.jpeg" alt="Logo VitalSync" class="logo">
+      <h1>Vamos começar</h1>
+      <p class="suave">Informe seus dados para calcular suas metas de água e calorias.</p>
+      <form id="formPerfil">
+        <label>Nome <input id="pNome" required maxlength="40" autocomplete="given-name"></label>
+        <div class="duas">
+          <label>Peso (kg) <input id="pPeso" type="number" min="30" max="300" step="0.1" required></label>
+          <label>Altura (cm) <input id="pAltura" type="number" min="100" max="250" required></label>
+        </div>
+        <div class="duas">
+          <label>Idade <input id="pIdade" type="number" min="12" max="100" required></label>
+          <label>Sexo <select id="pSexo"><option value="f">Feminino</option><option value="m">Masculino</option></select></label>
+        </div>
+        <label>Nível de atividade
+          <select id="pAtividade">
+            <option value="sedentario">Sedentário</option><option value="leve">Leve (1 a 3 treinos/semana)</option>
+            <option value="moderado" selected>Moderado (3 a 5 treinos/semana)</option><option value="intenso">Intenso (6 a 7 treinos/semana)</option>
+          </select>
+        </label>
+        <label>Objetivo
+          <select id="pObjetivo">
+            <option value="perder">Perder peso</option>
+            <option value="ganhar">Ganhar massa</option>
+            <option value="manter" selected>Manter a saúde</option>
+          </select>
+        </label>
+        <button class="grande-btn" type="submit">Salvar e ir para o painel</button>
+      </form>
+    </div>
+
+    <!-- Plano e pagamento figurativo (mesma área de edição de perfil) -->
+    <div class="painel boas-vindas" id="boxPlano" hidden>
+      <h1>Plano e acompanhamento</h1>
+      <p class="suave pequeno">Ambiente acadêmico: o pagamento é figurativo. Nenhuma cobrança real é feita e nenhum dado de cartão é armazenado.</p>
+      <div id="planoAtual" class="suave"></div>
+      <form id="formPagamento">
+        <label>Treinador <select id="pgTreinador"></select></label>
+        <label>Nome no cartão <input id="pgNome" maxlength="40" autocomplete="off" required></label>
+        <label>Número do cartão <input id="pgNumero" inputmode="numeric" maxlength="23" placeholder="4242 4242 4242 4242" autocomplete="off" required></label>
+        <div class="duas">
+          <label>Validade <input id="pgValidade" placeholder="MM/AA" maxlength="5" autocomplete="off" required></label>
+          <label>CVV <input id="pgCvv" inputmode="numeric" maxlength="4" autocomplete="off" required></label>
+        </div>
+        <p class="erro" id="pgErro" role="alert"></p>
+        <button class="grande-btn" type="submit">Pagar R$ 49,90 (simulado) e ativar</button>
+      </form>
+      <button class="btn fantasma blocoBtn" type="button" id="btnCancelarPlano" hidden>Cancelar acompanhamento</button>
+    </div>
+  </section>
+
+  <!-- TELA 2: Dashboard -->
+  <section id="dashboard" class="tela" hidden>
+    <h1 id="saudacao">Seu dia</h1>
+    <div class="grade">
+      <article class="painel agua">
+        <h2>Hidratação</h2>
+        <div class="anel grande" id="anelAgua">
+          <svg viewBox="0 0 120 120"><circle class="trilho" cx="60" cy="60" r="52"/><circle class="prog" cx="60" cy="60" r="52" pathLength="100"/></svg>
+          <div class="centro"><b id="aguaPct">0%</b><span id="aguaTxt"></span></div>
+        </div>
+        <div class="acoes">
+          <button class="btn" data-agua="250">+250 ml</button>
+          <button class="btn" data-agua="500">+500 ml</button>
+          <button class="btn fantasma" data-agua="-250">Desfazer 250 ml</button>
+        </div>
+      </article>
+
+      <article class="painel">
+        <h2>Calorias</h2>
+        <div class="anel" id="anelKcal">
+          <svg viewBox="0 0 120 120"><circle class="trilho" cx="60" cy="60" r="52"/><circle class="prog" cx="60" cy="60" r="52" pathLength="100"/></svg>
+          <div class="centro"><b id="kcalNum">0</b><span id="kcalRot"></span></div>
+        </div>
+        <p class="suave pequeno" id="kcalDet"></p>
+      </article>
+
+      <article class="painel">
+        <h2>Treinos</h2>
+        <div class="anel" id="anelTreino">
+          <svg viewBox="0 0 120 120"><circle class="trilho" cx="60" cy="60" r="52"/><circle class="prog" cx="60" cy="60" r="52" pathLength="100"/></svg>
+          <div class="centro"><b id="treinoNum">0/0</b><span>concluídos</span></div>
+        </div>
+        <p class="suave pequeno" id="treinoDet"></p>
+      </article>
+
+      <article class="painel sono">
+        <h2>Sono</h2>
+        <div class="anel" id="anelSono">
+          <svg viewBox="0 0 120 120"><circle class="trilho" cx="60" cy="60" r="52"/><circle class="prog" cx="60" cy="60" r="52" pathLength="100"/></svg>
+          <div class="centro"><b id="sonoScore">—</b><span>pontos</span></div>
+        </div>
+        <div class="duas">
+          <label>Deitei às <input type="time" id="sDeitar"></label>
+          <label>Levantei às <input type="time" id="sLevantar"></label>
+        </div>
+        <p class="suave pequeno" id="sonoMsg"></p>
+      </article>
+
+      <article class="painel largo">
+        <h2>Hidratação nos últimos 7 dias</h2>
+        <div class="barras" id="barras"></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- TELA 3: Nutrição -->
+  <section id="nutricao" class="tela" hidden>
+    <h1>Nutrição</h1>
+    <p class="resumo-saldo" id="saldoNutri"></p>
+    <div id="listaNutri"></div>
+  </section>
+
+  <!-- TELA 4: Exercícios -->
+  <section id="treino" class="tela" hidden>
+    <h1>Rotina saudável</h1>
+    <p class="resumo-saldo" id="saldoTreino"></p>
+    <p class="suave pequeno" id="fichaInfo"></p>
+    <div id="listaTreino"></div>
+  </section>
+
+  <!-- TELA 5: Treinador virtual (usuário sem treinador) -->
+  <section id="chat" class="tela" hidden>
+    <h1>Treinador virtual</h1>
+    <p class="suave pequeno">Responda às perguntas e eu ajusto sua ficha, seus exercícios e seus dados. Para acompanhamento humano, contrate um treinador em <a href="#perfil" class="link">Editar perfil</a>.</p>
+    <div class="painel chat">
+      <div class="msgs" id="chatMsgs" aria-live="polite"></div>
+      <div class="resp" id="chatResp"></div>
+    </div>
+  </section>
+
+  <!-- TELA 6: Treinador - meus alunos -->
+  <section id="alunos" class="tela" hidden>
+    <h1>Meus alunos</h1>
+    <div id="listaAlunos"></div>
+  </section>
+
+  <!-- TELA 7: Treinador - gestão de um aluno -->
+  <section id="aluno" class="tela" hidden>
+    <a href="#alunos" class="link voltar">← Voltar aos alunos</a>
+    <h1 id="alNome">Aluno</h1>
+    <p class="resumo-saldo" id="alResumo"></p>
+
+    <article class="painel bloco">
+      <h2>Dados do aluno</h2>
+      <form id="formAlDados">
+        <label>Nome <input id="dNome" required maxlength="40"></label>
+        <div class="duas">
+          <label>Peso (kg) <input id="dPeso" type="number" min="30" max="300" step="0.1" required></label>
+          <label>Altura (cm) <input id="dAltura" type="number" min="100" max="250" required></label>
+        </div>
+        <div class="duas">
+          <label>Idade <input id="dIdade" type="number" min="12" max="100" required></label>
+          <label>Sexo <select id="dSexo"><option value="f">Feminino</option><option value="m">Masculino</option></select></label>
+        </div>
+        <label>Nível de atividade
+          <select id="dAtividade">
+            <option value="sedentario">Sedentário</option><option value="leve">Leve (1 a 3 treinos/semana)</option>
+            <option value="moderado">Moderado (3 a 5 treinos/semana)</option><option value="intenso">Intenso (6 a 7 treinos/semana)</option>
+          </select>
+        </label>
+        <label>Objetivo
+          <select id="dObjetivo"><option value="perder">Perder peso</option><option value="ganhar">Ganhar massa</option><option value="manter">Manter a saúde</option></select>
+        </label>
+        <button class="grande-btn" type="submit">Salvar dados do aluno</button>
+      </form>
+    </article>
+
+    <article class="painel bloco">
+      <h2>Ficha de treino</h2>
+      <form id="formAlFicha">
+        <label>Título da ficha <input id="fTitulo" required maxlength="60"></label>
+        <div class="duas">
+          <label>Foco <input id="fFoco" maxlength="40"></label>
+          <label>Dias por semana <input id="fFreq" type="number" min="1" max="7" required></label>
+        </div>
+        <label>Observações para o aluno <textarea id="fObs" maxlength="500"></textarea></label>
+        <button class="grande-btn" type="submit">Salvar ficha</button>
+      </form>
+    </article>
+
+    <article class="painel bloco">
+      <h2>Exercícios da ficha</h2>
+      <div id="alExercicios"></div>
+      <form id="formEx">
+        <h2 id="exTitulo">Adicionar exercício</h2>
+        <input type="hidden" id="exId">
+        <label>Grupo
+          <select id="exGrupo"><option value="cardio">Cardio</option><option value="musc">Musculação</option><option value="along">Alongamento</option></select>
+        </label>
+        <label>Nome <input id="exNome" required maxlength="60"></label>
+        <div class="duas">
+          <label>Séries / duração <input id="exInfo" maxlength="60" placeholder="4 séries de 10 repetições"></label>
+          <label>Kcal gastas <input id="exKcal" type="number" min="0" max="1500" value="30" required></label>
+        </div>
+        <label>Link do vídeo (YouTube ou arquivo em videos/) <input id="exVideo" maxlength="300" placeholder="https://www.youtube.com/watch?v=..."></label>
+        <button class="grande-btn" type="submit" id="btnExSalvar">Adicionar exercício</button>
+        <button class="btn fantasma blocoBtn" type="button" id="btnExCancelar" hidden>Cancelar edição</button>
+      </form>
+    </article>
+  </section>
+</main>
+
+<button class="fab" id="fab" data-agua="250" aria-label="Adicionar 250 ml de água" hidden>+250 ml</button>
+<div class="aviso" id="aviso" role="status"></div>
+
+<nav class="barra" id="barra" hidden>
+  <a href="#dashboard" data-papel="comum">Painel</a>
+  <a href="#nutricao" data-papel="comum">Nutrição</a>
+  <a href="#treino" data-papel="comum">Exercícios</a>
+  <a href="#chat" data-papel="livre">Treinador</a>
+  <a href="#alunos" data-papel="treinador">Alunos</a>
+</nav>
+
+<script src="js/app.js"></script>
+</body>
+</html>
