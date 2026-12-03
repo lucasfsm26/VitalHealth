@@ -18,13 +18,13 @@ const pool = new Pool({
 });
 const q = async (sql, p = []) => (await pool.query(sql, p)).rows;
 const um = async (sql, p) => (await q(sql, p))[0];
-async function tx(f) { // transação simples
+async function tx(f) {
   const c = await pool.connect();
   try { await c.query('BEGIN'); const r = await f(c); await c.query('COMMIT'); return r; }
   catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
   finally { c.release(); }
 }
-// Tudo idempotente: pode rodar a cada inicialização, inclusive sobre um banco do MVP anterior.
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS usuario(
   id SERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL,
@@ -35,13 +35,11 @@ CREATE TABLE IF NOT EXISTS historico_diario(
 CREATE TABLE IF NOT EXISTS marcacao(
   usuario_id INTEGER REFERENCES usuario(id), data TEXT, tipo TEXT, item TEXT, PRIMARY KEY(usuario_id, data, tipo, item));
 
--- Tipo de conta, plano simulado e vínculo treinador-aluno
-ALTER TABLE usuario ADD COLUMN IF NOT EXISTS tipo TEXT NOT NULL DEFAULT 'comum';      -- 'comum' | 'treinador'
-ALTER TABLE usuario ADD COLUMN IF NOT EXISTS plano TEXT NOT NULL DEFAULT 'gratis';    -- 'gratis' | 'treinador'
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS tipo TEXT NOT NULL DEFAULT 'comum';
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS plano TEXT NOT NULL DEFAULT 'gratis';
 ALTER TABLE usuario ADD COLUMN IF NOT EXISTS treinador_id INTEGER REFERENCES usuario(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_usuario_treinador ON usuario(treinador_id);
 
--- Ficha de treino personalizada (se não existir linha, o aluno usa a ficha padrão do catálogo)
 CREATE TABLE IF NOT EXISTS ficha_aluno(
   usuario_id INTEGER PRIMARY KEY REFERENCES usuario(id) ON DELETE CASCADE,
   titulo TEXT NOT NULL, observacoes TEXT NOT NULL DEFAULT '', frequencia INTEGER NOT NULL DEFAULT 3, foco TEXT NOT NULL DEFAULT '');
@@ -50,29 +48,36 @@ CREATE TABLE IF NOT EXISTS exercicio_aluno(
   info TEXT NOT NULL DEFAULT '', kcal INTEGER NOT NULL DEFAULT 0, video TEXT NOT NULL DEFAULT '', ordem INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(usuario_id, ex_id));
 
--- Pagamento figurativo: só registra o resultado da simulação (nunca o número completo do cartão)
 CREATE TABLE IF NOT EXISTS pagamento(
   id SERIAL PRIMARY KEY, usuario_id INTEGER REFERENCES usuario(id) ON DELETE CASCADE, treinador_id INTEGER,
-  plano TEXT NOT NULL, valor_centavos INTEGER NOT NULL, ultimos4 TEXT, status TEXT NOT NULL, criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW());`;
+  plano TEXT NOT NULL, valor_centavos INTEGER NOT NULL, ultimos4 TEXT, status TEXT NOT NULL, criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW());
+
+-- Refeições personalizadas consumidas no dia (além das marcações do catálogo)
+CREATE TABLE IF NOT EXISTS refeicao_consumida(
+  id SERIAL PRIMARY KEY,
+  usuario_id INTEGER REFERENCES usuario(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  bloco TEXT NOT NULL DEFAULT 'Refeição livre',
+  descricao TEXT NOT NULL,
+  kcal INTEGER NOT NULL CHECK (kcal > 0 AND kcal <= 10000),
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS idx_refeicao_consumida_user_data ON refeicao_consumida(usuario_id, data);`;
 
 /* ===== Regras de negócio ===== */
-// O "reset da meia-noite": cada dia é uma linha própria (chave = data), então o painel de hoje
-// nasce zerado sozinho e os dias anteriores permanecem no histórico.
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const FATOR = { sedentario: 1.2, leve: 1.375, moderado: 1.55, intenso: 1.725 };
 const AJUSTE = { perder: -400, ganhar: 400, manter: 0 };
 const OBJETIVO_TXT = { perder: 'perder peso', ganhar: 'ganhar massa', manter: 'manter a saúde' };
 const GRUPOS = TREINOS.map(t => ({ id: t.id, nome: t.nome }));
+const BLOCOS_REFEICAO = ['Café da manhã', 'Almoço', 'Lanches', 'Jantar', 'Refeição livre'];
 const FICHA_PADRAO = { titulo: 'Ficha padrão', observacoes: '', frequencia: 3, foco: 'Treino equilibrado' };
-const PRECO_TREINADOR = 4990; // centavos (valor figurativo)
+const PRECO_TREINADOR = 4990;
 const metaAgua = u => Math.round(u.peso * 35);
 
-// Mifflin-St Jeor (gasto basal) x nível de atividade, com ajuste pelo objetivo
 function metaKcal(u) {
   const tmb = 10 * u.peso + 6.25 * u.altura - 5 * u.idade + (u.sexo === 'm' ? 5 : -161);
   return Math.max(1200, Math.round(tmb * FATOR[u.atividade] + AJUSTE[u.objetivo]));
 }
-// Escala as porções-base para que a refeição atinja a fatia da meta calórica do usuário
 function planoRefeicao(r, meta) {
   const alvo = meta * r.parte;
   const base = r.itens.reduce((s, [, k, g]) => s + k * g / 100, 0);
@@ -86,8 +91,8 @@ function planoRefeicao(r, meta) {
 const min = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 function sono(deitar, levantar) {
   const a = min(deitar), dur = (min(levantar) - a + 1440) % 1440;
-  const desvio = Math.min(Math.abs(a - 1380), 1440 - Math.abs(a - 1380)); // meta: deitar às 23h00
-  return { dur, score: Math.max(0, Math.round(100 - Math.abs(dur - 510) * 0.3 - desvio * 0.15)) }; // meta: 8h30
+  const desvio = Math.min(Math.abs(a - 1380), 1440 - Math.abs(a - 1380));
+  return { dur, score: Math.max(0, Math.round(100 - Math.abs(dur - 510) * 0.3 - desvio * 0.15)) };
 }
 async function diaDe(u, data) {
   await q('INSERT INTO historico_diario(usuario_id, data, meta_agua) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [u.id, data, metaAgua(u)]);
@@ -98,7 +103,6 @@ async function atualizarAgua(u) {
   await q('UPDATE historico_diario SET meta_agua=$1 WHERE usuario_id=$2 AND data=$3', [metaAgua(u), u.id, hoje()]);
 }
 
-/* ----- Dados do perfil (usado pelo próprio usuário e pelo treinador) ----- */
 const perfilValido = p => !!(p && p.nome && p.peso >= 30 && p.peso <= 300 && p.altura >= 100 && p.altura <= 250 &&
   p.idade >= 12 && p.idade <= 100 && ['m', 'f'].includes(p.sexo) && Object.hasOwn(FATOR, p.atividade) && Object.hasOwn(AJUSTE, p.objetivo));
 async function gravarPerfil(id, p) {
@@ -108,9 +112,6 @@ async function gravarPerfil(id, p) {
   return u;
 }
 
-/* ----- Ficha e exercícios por aluno ----- */
-// Enquanto não houver linha em ficha_aluno, vale a ficha padrão do catálogo. Na primeira edição
-// (do treinador ou do chatbot) a ficha padrão é copiada para o banco e passa a ser do aluno.
 async function fichaDe(id) {
   const f = await um('SELECT titulo, observacoes, frequencia, foco FROM ficha_aluno WHERE usuario_id=$1', [id]);
   return f ? { ...f, personalizada: true } : { ...FICHA_PADRAO, personalizada: false };
@@ -140,11 +141,10 @@ function exercicioValido(b) {
   const nome = String(b.nome || '').trim().slice(0, 60), info = String(b.info || '').trim().slice(0, 60), video = String(b.video || '').trim().slice(0, 300);
   const kcal = Math.round(+b.kcal);
   if (!nome || !GRUPOS.some(g => g.id === b.grupo) || !(kcal >= 0 && kcal <= 1500)) return null;
-  if (video && !/^(https?:\/\/|videos\/)[^\s"'<>]+$/.test(video)) return null; // evita injeção no atributo src
+  if (video && !/^(https?:\/\/|videos\/)[^\s"'<>]+$/.test(video)) return null;
   return { grupo: b.grupo, nome, info, kcal, video };
 }
 
-/* ----- Estado completo do usuário (painel) ----- */
 async function estado(u) {
   if (u.tipo === 'treinador') return { usuario: { tipo: 'treinador', nome: u.nome, email: u.email } };
   if (!u.peso) return { usuario: null };
@@ -152,9 +152,12 @@ async function estado(u) {
   const marc = await q('SELECT tipo, item FROM marcacao WHERE usuario_id=$1 AND data=$2', [u.id, data]);
   const feito = (t, i) => marc.some(m => m.tipo === t && m.item === i);
   const refeicoes = REFEICOES.map(r => ({ ...planoRefeicao(r, meta), feito: feito('ref', r.id) }));
+  const refeicoesExtras = await q('SELECT id, bloco, descricao, kcal FROM refeicao_consumida WHERE usuario_id=$1 AND data=$2 ORDER BY id DESC', [u.id, data]);
   const treinos = (await treinosDe(u.id)).map(t => ({ id: t.id, nome: t.nome, exercicios: t.exercicios.map(e => ({ ...e, feito: feito('ex', e.id) })) }));
   const exs = treinos.flatMap(t => t.exercicios);
-  const consumo = refeicoes.filter(r => r.feito).reduce((s, r) => s + r.kcal, 0);
+  const consumoCatalogo = refeicoes.filter(r => r.feito).reduce((s, r) => s + r.kcal, 0);
+  const consumoExtras = refeicoesExtras.reduce((s, r) => s + Number(r.kcal || 0), 0);
+  const consumo = consumoCatalogo + consumoExtras;
   const gasto = exs.filter(e => e.feito).reduce((s, e) => s + e.kcal, 0);
   const historico = (await q('SELECT data, agua_ml, meta_agua FROM historico_diario WHERE usuario_id=$1 ORDER BY data DESC LIMIT 7', [u.id]))
     .map(h => ({ data: h.data, pct: Math.round(h.agua_ml / h.meta_agua * 100) }));
@@ -167,7 +170,7 @@ async function estado(u) {
     ficha: await fichaDe(u.id),
     dia: {
       data, aguaMl: d.agua_ml, metaAgua: d.meta_agua, metaKcal: meta, consumo, gasto, saldo: meta - consumo + gasto,
-      refeicoes, treinos, exFeitos: exs.filter(e => e.feito).length, exTotal: exs.length,
+      refeicoes, refeicoesExtras, treinos, exFeitos: exs.filter(e => e.feito).length, exTotal: exs.length,
       sono: { deitar: d.deitar, levantar: d.levantar, ...sono(d.deitar, d.levantar) }
     },
     historico
@@ -189,13 +192,11 @@ async function auth(req, res, next) {
     next();
   } catch (_) { res.status(401).json({ erro: 'Sessão expirada. Entre novamente.' }); }
 }
-// Rotas do usuário comum: exigem conta comum com perfil preenchido
 const perfil = (req, res, next) => req.u.tipo === 'treinador'
   ? res.status(403).json({ erro: 'Disponível apenas para contas de usuário comum.' })
   : (req.u.peso ? next() : res.status(400).json({ erro: 'Complete o perfil primeiro.' }));
-// Rotas do treinador
 const treinador = (req, res, next) => req.u.tipo === 'treinador' ? next() : res.status(403).json({ erro: 'Acesso exclusivo para treinadores.' });
-async function alunoGerido(req, res, next) { // só enxerga alunos vinculados a este treinador
+async function alunoGerido(req, res, next) {
   try {
     const id = Number(req.params.id);
     req.aluno = Number.isInteger(id) ? await um("SELECT * FROM usuario WHERE id=$1 AND treinador_id=$2 AND tipo='comum'", [id, req.u.id]) : null;
@@ -238,11 +239,50 @@ app.put('/api/perfil', auth, wrap(async (req, res) => {
   res.json(await estado(await gravarPerfil(req.u.id, req.body)));
 }));
 
+// Hidratação dinâmica: aceita ml personalizado (1..5000), desfaz (-250) ou define total do dia (definirMl: 0..10000)
 app.post('/api/agua', auth, perfil, wrap(async (req, res) => {
-  const ml = +req.body.ml;
-  if (![250, 500, -250].includes(ml)) return res.status(400).json({ erro: 'Volume inválido.' });
+  const b = req.body || {};
   await diaDe(req.u, hoje());
+
+  if (b.definirMl !== undefined && b.definirMl !== null && b.definirMl !== '') {
+    const total = Math.round(+b.definirMl);
+    if (!Number.isFinite(total) || total < 0 || total > 10000) {
+      return res.status(400).json({ erro: 'Informe um total de água válido entre 0 e 10.000 ml.' });
+    }
+    await q('UPDATE historico_diario SET agua_ml=$1 WHERE usuario_id=$2 AND data=$3', [total, req.u.id, hoje()]);
+    return res.json(await estado(req.u));
+  }
+
+  const ml = Math.round(+b.ml);
+  const ehDesfazer = ml === -250;
+  const ehAdicaoValida = Number.isFinite(ml) && ml >= 1 && ml <= 5000;
+  if (!ehDesfazer && !ehAdicaoValida) {
+    return res.status(400).json({ erro: 'Informe uma quantidade de água entre 1 e 5.000 ml (ou -250 para desfazer).' });
+  }
   await q('UPDATE historico_diario SET agua_ml = GREATEST(0, agua_ml + $1) WHERE usuario_id=$2 AND data=$3', [ml, req.u.id, hoje()]);
+  res.json(await estado(req.u));
+}));
+
+// Refeições dinâmicas consumidas no dia (além de marcar/desmarcar itens do catálogo)
+app.post('/api/nutricao/refeicoes', auth, perfil, wrap(async (req, res) => {
+  const b = req.body || {};
+  const bloco = BLOCOS_REFEICAO.includes(b.bloco) ? b.bloco : 'Refeição livre';
+  const descricao = String(b.descricao || '').trim().slice(0, 160);
+  const kcal = Math.round(+b.kcal);
+  if (!descricao) return res.status(400).json({ erro: 'Descreva os alimentos ou a refeição consumida.' });
+  if (!Number.isFinite(kcal) || kcal <= 0 || kcal > 10000) {
+    return res.status(400).json({ erro: 'Informe uma quantidade de calorias entre 1 e 10.000 kcal.' });
+  }
+  await diaDe(req.u, hoje());
+  await q('INSERT INTO refeicao_consumida(usuario_id, data, bloco, descricao, kcal) VALUES($1,$2,$3,$4,$5)',
+    [req.u.id, hoje(), bloco, descricao, kcal]);
+  res.json(await estado(req.u));
+}));
+
+app.delete('/api/nutricao/refeicoes/:id', auth, perfil, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ erro: 'Registro inválido.' });
+  await q('DELETE FROM refeicao_consumida WHERE id=$1 AND usuario_id=$2 AND data=$3', [id, req.u.id, hoje()]);
   res.json(await estado(req.u));
 }));
 
@@ -278,7 +318,7 @@ app.post('/api/pagamento', auth, perfil, wrap(async (req, res) => {
   const num = String(c.numero || '').replace(/\D/g, '');
   if (!String(c.nome || '').trim() || num.length < 13 || num.length > 19 || !/^(0[1-9]|1[0-2])\/\d{2}$/.test(String(c.validade || '').trim()) || !/^\d{3,4}$/.test(String(c.cvv || '')))
     return res.status(400).json({ erro: 'Dados do cartão inválidos (simulação). Exemplo: 4242 4242 4242 4242, validade 12/30, CVV 123.' });
-  const aprovado = !num.endsWith('0000'); // simulação: cartões terminados em 0000 são "recusados"
+  const aprovado = !num.endsWith('0000');
   await q('INSERT INTO pagamento(usuario_id, treinador_id, plano, valor_centavos, ultimos4, status) VALUES($1,$2,$3,$4,$5,$6)',
     [req.u.id, t.id, 'treinador', PRECO_TREINADOR, num.slice(-4), aprovado ? 'aprovado_simulado' : 'recusado_simulado']);
   if (!aprovado) return res.status(402).json({ erro: 'Pagamento simulado recusado (cartão terminado em 0000). Use outro número de teste.' });
@@ -360,7 +400,6 @@ app.delete('/api/treinador/alunos/:id/exercicios/:exId', ...G, wrap(async (req, 
 }));
 
 /* ----- Treinador virtual (chatbot) para quem não tem treinador ----- */
-// O roteiro vive no servidor; o front só desenha as perguntas e envia as respostas ao final.
 const ROTEIRO = [
   { id: 'objetivo', pergunta: 'Qual é o seu objetivo principal?', opcoes: [{ v: 'perder', t: 'Perder peso' }, { v: 'ganhar', t: 'Ganhar massa' }, { v: 'manter', t: 'Manter a saúde' }] },
   { id: 'foco', pergunta: 'Em que você quer focar nos treinos?', opcoes: Object.entries(FOCOS).map(([v, f]) => ({ v, t: f.nome })) },
