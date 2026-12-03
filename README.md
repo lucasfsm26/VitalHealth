@@ -1,8 +1,8 @@
-# VitalSync
+# VitalHealth
 
 Plataforma web de acompanhamento de saúde e bem-estar que reúne, em uma única interface, o controle de **hidratação**, **nutrição**, **exercícios** e **sono**. O projeto nasceu como um aplicativo mobile (Android) e foi convertido em um site com backend próprio e banco de dados na nuvem.
 
-**Demonstração online:** https://vitalhelth.onrender.com
+**Demonstração online:** https://vitalhealth.onrender.com
 
 > O site está hospedado no plano gratuito do Render. Após alguns minutos sem acessos o servidor entra em repouso, e o primeiro acesso seguinte pode levar cerca de 1 minuto.
 
