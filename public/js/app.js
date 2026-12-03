@@ -42,7 +42,7 @@ function aviso(t) {
   el.textContent = t;
   el.classList.add('on');
   clearTimeout(tA);
-  tA = setTimeout(() => el.classList.remove('on'), 2200);
+  tA = setTimeout(() => el.classList.remove('on'), 2800);
 }
 function anel(id, pct, alerta) {
   const el = $('#' + id);
@@ -109,8 +109,20 @@ function render() {
       : '';
   }
 
+  const extras = d.refeicoesExtras || [];
+  $('#listaRefeicoesExtras').innerHTML = extras.length
+    ? `<div class="extras-cab"><strong>Refeições registradas hoje (${extras.length})</strong></div>` +
+      extras.map(ex => `<div class="extra-item">
+        <div>
+          <strong>${esc(ex.bloco)}</strong> · <span>${esc(ex.descricao)}</span>
+          <small>${ex.kcal} kcal</small>
+        </div>
+        <button type="button" class="btn fantasma btn-sm" data-del-ref="${ex.id}">Remover</button>
+      </div>`).join('')
+    : '<p class="suave pequeno">Nenhuma refeição livre registrada hoje.</p>';
+
   $('#listaNutri').innerHTML = d.refeicoes.map(r => `<div class="bloco"><h2>${esc(r.bloco)} · alvo ${r.alvo} kcal</h2>
-    <button class="item ${r.feito ? 'feito' : ''}" data-ref="${esc(r.id)}" data-feito="${r.feito ? 1 : 0}"><span class="check">${r.feito ? '✓' : ''}</span>
+    <button class="item ${r.feito ? 'feito' : ''}" data-ref="${esc(r.id)}" data-bloco="${esc(r.bloco)}" data-feito="${r.feito ? 1 : 0}"><span class="check">${r.feito ? '✓' : ''}</span>
     <span>${r.itens.map(i => `${esc(i.nome)} — ${i.g} g`).join('<br>')}<small>${r.kcal} kcal nesta refeição</small></span></button></div>`).join('');
 
   const abertos = $$('details.treino[open]').map(x => x.dataset.id);
@@ -119,9 +131,35 @@ function render() {
     return `<details class="treino ${feitos === t.exercicios.length && t.exercicios.length > 0 ? 'feito' : ''}" data-id="${esc(t.id)}" ${abertos.includes(t.id) ? 'open' : ''}>
       <summary><span>${esc(t.nome)}</span><span class="suave">${feitos}/${t.exercicios.length} exercícios</span></summary>` +
       t.exercicios.map(e => `<div class="ex ${e.feito ? 'feito' : ''}"><h3>${esc(e.nome)}</h3><span class="suave">${esc(e.info)} · ${e.kcal} kcal</span>${video(e.video)}
-        <button class="btn" data-ex="${esc(e.id)}" data-feito="${e.feito ? 1 : 0}">${e.feito ? 'Concluído ✓ (desfazer)' : 'Exercício concluído'}</button></div>`).join('') + '</details>';
+        <button class="btn" data-ex="${esc(e.id)}" data-nome="${esc(e.nome)}" data-feito="${e.feito ? 1 : 0}">${e.feito ? 'Concluído ✓ (desfazer)' : 'Exercício concluído'}</button></div>`).join('') + '</details>';
   }).join('');
 }
+
+/* ===== Hidratação e Nutrição Dinâmicas ===== */
+$('#formAguaLivre').addEventListener('submit', async e => {
+  e.preventDefault();
+  const ml = Math.round(+$('#aguaMlLivre').value);
+  if (!(ml >= 1 && ml <= 5000)) {
+    aviso('Informe uma quantidade entre 1 e 5.000 ml.');
+    return;
+  }
+  await acao('POST', '/api/agua', { ml }, `+${ml} ml registrados`);
+  $('#aguaMlLivre').value = '';
+});
+
+$('#formRefeicaoLivre').addEventListener('submit', async e => {
+  e.preventDefault();
+  const bloco = $('#refBloco').value;
+  const kcal = Math.round(+$('#refKcal').value);
+  const descricao = $('#refDesc').value.trim();
+  if (!descricao || !(kcal >= 1 && kcal <= 10000)) {
+    aviso('Preencha a descrição e as calorias (1 a 10.000 kcal).');
+    return;
+  }
+  await acao('POST', '/api/nutricao/refeicoes', { bloco, descricao, kcal }, `Refeição "${descricao}" concluída e adicionada (${kcal} kcal)`);
+  $('#refKcal').value = '';
+  $('#refDesc').value = '';
+});
 
 /* ===== Plano e Pagamento Figurativo (Perfil) ===== */
 async function carregarPlano() {
@@ -475,8 +513,21 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('[data-agua]');
   if (a) return acao('POST', '/api/agua', { ml: +a.dataset.agua }, +a.dataset.agua > 0 ? `+${a.dataset.agua} ml registrados` : 'Último registro desfeito');
 
+  const delRef = e.target.closest('[data-del-ref]');
+  if (delRef) {
+    return acao('DELETE', `/api/nutricao/refeicoes/${encodeURIComponent(delRef.dataset.delRef)}`, null, 'Refeição removida');
+  }
+
   const m = e.target.closest('[data-ref],[data-ex]');
-  if (m) return acao('POST', '/api/marcar', { tipo: m.dataset.ref ? 'ref' : 'ex', item: m.dataset.ref || m.dataset.ex, feito: m.dataset.feito !== '1' });
+  if (m) {
+    const vaiConcluir = m.dataset.feito !== '1';
+    const ehRef = !!m.dataset.ref;
+    const rotulo = ehRef ? (m.dataset.bloco || 'Refeição') : (m.dataset.nome || 'Exercício');
+    const msg = ehRef
+      ? (vaiConcluir ? `Refeição "${rotulo}" concluída! Painel e calorias atualizados.` : `Marcação de "${rotulo}" desfeita.`)
+      : (vaiConcluir ? `Exercício "${rotulo}" concluído! Painel e gastos atualizados.` : `Conclusão de "${rotulo}" desfeita.`);
+    return acao('POST', '/api/marcar', { tipo: ehRef ? 'ref' : 'ex', item: m.dataset.ref || m.dataset.ex, feito: vaiConcluir }, msg);
+  }
 
   const ed = e.target.closest('[data-edit-ex]');
   if (ed && alunoDetalhe) {
