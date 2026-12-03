@@ -1,4 +1,4 @@
-:root{--preto:#000;--painel:#131313;--linha:#2a2a2a;--texto:#f5f5f5;--suave:#a3a3a3;--laranja:#ff7a00;--alerta:#ff3d3d}
+root{--preto:#000;--painel:#131313;--linha:#2a2a2a;--texto:#f5f5f5;--suave:#a3a3a3;--laranja:#ff7a00;--alerta:#ff3d3d}
 *{box-sizing:border-box}
 body{margin:0;background:var(--preto);color:var(--texto);font:400 16px/1.5 Sora,system-ui,sans-serif;padding-bottom:104px}
 h1{font-size:1.6rem;font-weight:800;margin:24px 0 16px}
@@ -67,7 +67,9 @@ details.treino .grande-btn{margin:0 0 16px}
 .dia i{display:block;width:100%;background:var(--laranja);border-radius:6px 6px 0 0;min-height:3px}
 .dia i.vazio{background:var(--linha)}
 
-.aviso{position:fixed;left:50%;bottom:150px;transform:translate(-50%,20px);background:#fff;color:#000;padding:10px 18px;border-radius:999px;font-weight:600;font-size:.9rem;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+/* Notificação elegante na parte inferior da tela */
+.aviso{position:fixed;left:50%;bottom:84px;transform:translate(-50%,16px);background:#181818;color:var(--texto);border:1px solid var(--laranja);box-shadow:0 10px 28px rgba(0,0,0,.65),0 0 0 1px rgba(255,122,0,.15);padding:12px 18px;border-radius:14px;font-weight:600;font-size:.9rem;line-height:1.35;max-width:min(92vw,520px);text-align:center;opacity:0;transition:opacity .25s ease,transform .25s ease;pointer-events:none;z-index:9}
+.aviso::before{content:"✓ ";color:var(--laranja);font-weight:800}
 .aviso.on{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .erro{color:var(--alerta);min-height:1.4em;margin:0 0 8px;font-size:.85rem}
@@ -78,7 +80,7 @@ details.treino .grande-btn{margin:0 0 16px}
 .video.vazio{display:grid;place-items:center;color:var(--suave);font-size:.85rem;border:1px dashed var(--linha)}
 .ex .btn{width:100%}.ex.feito .btn{background:transparent;color:var(--laranja);border:1px solid var(--laranja)}
 
-/* ===== Treinador, plano simulado e chatbot ===== */
+/* ===== Treinador, plano simulado, chatbot e registros dinâmicos ===== */
 textarea{display:block;width:100%;margin-top:6px;background:#0a0a0a;border:1px solid var(--linha);border-radius:10px;padding:12px;color:var(--texto);font:inherit;resize:vertical;min-height:84px}
 .selo{font-size:.7rem;font-weight:600;color:#000;background:var(--laranja);border-radius:999px;padding:3px 10px}
 a.item,a.btn{text-decoration:none;color:inherit}a.btn{display:inline-block;color:#000}
@@ -94,3 +96,12 @@ a.item,a.btn{text-decoration:none;color:inherit}a.btn{display:inline-block;color
 .msg.user{background:var(--laranja);color:#000;font-weight:600;align-self:flex-end}
 .resp{display:flex;flex-wrap:wrap;gap:8px}
 .chat-num{display:flex;gap:8px;width:100%}.chat-num input{margin:0;flex:1}
+
+.agua-livre{margin-top:14px;text-align:left}
+.linha-acao{display:flex;gap:8px;margin-top:6px}
+.linha-acao input{margin-top:0;flex:1}
+.extras-lista{margin-top:14px;border-top:1px solid var(--linha);padding-top:12px}
+.extras-cab{margin-bottom:8px;font-size:.9rem}
+.extra-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;background:#0a0a0a;border:1px solid var(--linha);border-radius:12px;margin-bottom:8px}
+.extra-item small{display:block;color:var(--suave);font-size:.8rem}
+.btn-sm{padding:8px 12px;font-size:.85rem}
